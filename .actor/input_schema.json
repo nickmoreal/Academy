@@ -1,0 +1,35 @@
+{
+  "title": "Academy.com Bulk Variation Scraper Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "startUrls": {
+      "title": "Product URLs",
+      "type": "array",
+      "description": "Add one or more Academy.com product URLs to scrape all variations.",
+      "editor": "requestListSources",
+      "prefill": [
+        {
+          "url": "https://www.academy.com/p/nike-mens-run-swift-3-running-shoes?sku=11-5-eeee-light-grey"
+        }
+      ]
+    },
+    "proxyConfiguration": {
+      "title": "Proxy Configuration",
+      "type": "object",
+      "description": "Use Apify Proxy (RESIDENTIAL US recommended if datacenter IPs are blocked).",
+      "editor": "proxy",
+      "default": {
+        "useApifyProxy": true
+      }
+    },
+    "delaySeconds": {
+      "title": "Delay between URLs (seconds)",
+      "type": "number",
+      "description": "Polite delay between product page requests.",
+      "default": 0.5,
+      "minimum": 0
+    }
+  },
+  "required": ["startUrls"]
+}
