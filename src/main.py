@@ -160,26 +160,16 @@ def parse_pdp_api(url: str, api: Dict[str, Any]) -> List[Dict[str, Any]]:
     return rows
 
 
-def fetch_html_sync(url: str, proxy_url: Optional[str], retries: int = 3) -> Optional[str]:
-    """Fetch Academy.com product HTML using curl_cffi with optional Apify proxy."""
+def fetch_html_once(url: str, proxy_url: Optional[str]) -> tuple[Optional[str], str]:
+    """Perform one HTTP fetch of Academy.com product HTML using curl_cffi."""
     proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
     with requests.Session(impersonate="chrome124") as session:
-        for attempt in range(1, retries + 1):
-            try:
-                resp = session.get(url, headers=DEFAULT_HEADERS, proxies=proxies, timeout=30)
-                if resp.status_code == 200 and len(resp.text) > 10000:
-                    return resp.text
-                if "Access to this page has been denied" in resp.text:
-                    Actor.log.warning(
-                        f"Attempt {attempt}/{retries}: Bot gate hit for {url}. Trying next proxy IP..."
-                    )
-                else:
-                    Actor.log.warning(
-                        f"Attempt {attempt}/{retries}: HTTP {resp.status_code} (len={len(resp.text)}) for {url}"
-                    )
-            except Exception as exc:
-                Actor.log.warning(f"Attempt {attempt}/{retries} error for {url}: {exc}")
-    return None
+        resp = session.get(url, headers=DEFAULT_HEADERS, proxies=proxies, timeout=30)
+        if resp.status_code == 200 and len(resp.text) > 10000:
+            return resp.text, "ok"
+        if "Access to this page has been denied" in resp.text:
+            return None, "bot_gate"
+        return None, f"http_{resp.status_code}_len_{len(resp.text)}"
 
 
 async def main() -> None:
@@ -194,7 +184,17 @@ async def main() -> None:
                 urls.append(entry.strip())
 
         if not urls:
-            Actor.log.error("No URLs provided in startUrls.")
+            from pathlib import Path
+            urls_file = Path(__file__).resolve().parent.parent / "urls.txt"
+            if urls_file.exists():
+                urls = [
+                    line.strip()
+                    for line in urls_file.read_text(encoding="utf-8").splitlines()
+                    if line.strip() and not line.strip().startswith("#")
+                ]
+
+        if not urls:
+            Actor.log.error("No URLs provided in startUrls or urls.txt.")
             return
 
         proxy_input = actor_input.get("proxyConfiguration")
@@ -207,12 +207,29 @@ async def main() -> None:
 
         total_rows = 0
         for idx, url in enumerate(urls, 1):
-            proxy_url = await proxy_config.new_url() if proxy_config else None
             Actor.log.info(f"[{idx}/{len(urls)}] Fetching: {url}")
 
-            html = await asyncio.to_thread(fetch_html_sync, url, proxy_url)
+            html: Optional[str] = None
+            for attempt in range(1, 4):
+                proxy_url = await proxy_config.new_url() if proxy_config else None
+                try:
+                    html, status = await asyncio.to_thread(fetch_html_once, url, proxy_url)
+                    if html:
+                        break
+                    if status == "bot_gate":
+                        Actor.log.warning(
+                            f"Attempt {attempt}/3: Bot gate hit for {url}. Rotating proxy IP..."
+                        )
+                    else:
+                        Actor.log.warning(f"Attempt {attempt}/3: {status} for {url}")
+                except Exception as exc:
+                    Actor.log.warning(f"Attempt {attempt}/3 error for {url}: {exc}")
+                await asyncio.sleep(1.0)
+
             if not html:
-                Actor.log.error(f"Failed to fetch product HTML for: {url}")
+                Actor.log.error(
+                    f"Failed to fetch product HTML for: {url} (Ensure Apify Residential US proxy is selected)"
+                )
                 continue
 
             api = extract_pdp_api_data(html)
