@@ -1,0 +1,10 @@
+{
+  "actorSpecification": 1,
+  "name": "academy-variation-scraper",
+  "title": "Academy.com Bulk Variation Scraper",
+  "description": "Extracts all product SKU variations (UPC/GTIN, Size, Color, Price, Regular Price, Stock Status) from bulk Academy.com product URLs.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "input": "./input_schema.json",
+  "dockerfile": "../Dockerfile"
+}
